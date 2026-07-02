@@ -46,7 +46,7 @@ POST /items (create_item)
   └─ background_tasks.add_task(_sync_to_vault, item)   # new, non-blocking
         └─ vault_sync.sync_source_to_vault(item)
              1. resolve vault path (SECOND_BRAIN_PATH env, else default)   -> skip if missing
-             2. check preconditions (claude-agent-sdk importable, ANTHROPIC auth) -> skip if absent
+             2. check preconditions (claude-agent-sdk importable)          -> skip if absent
              3. skip if source has no URL (uploaded local files are out of scope)
              4. idempotency: scan knowledge/**/*.md frontmatter `sources:` for this URL -> skip if found
              5. build the ingest prompt from the item
@@ -97,18 +97,26 @@ existing embed task, add `background_tasks.add_task(_sync_to_vault, v)` where
 `_sync_to_vault` calls `vault_sync.sync_source_to_vault(...)` and logs the result. The
 embedding flow is untouched.
 
-### Configuration
+### Configuration & auth
+- **Auth:** the Agent SDK drives the local **Claude Code CLI** and inherits its auth. On
+  Nikos's machine the CLI is logged in with his Claude subscription (same login as an
+  interactive Claude Code session), so **no API key is required** for personal local use.
+  `ANTHROPIC_API_KEY` is only an optional fallback for a machine without a logged-in CLI.
+  (Anthropic's ToS steers *distributed third-party products* toward API-key billing; that
+  does not apply to a personal local tool.)
+- **Prerequisites:** the `claude-agent-sdk` package (added to `requirements.txt`) and a
+  Claude Code CLI that is installed and authenticated. If either is missing, sync no-ops.
 - `SECOND_BRAIN_PATH` — vault location (matches VAULT-SCHEMA + skills). Optional; default used.
-- `ANTHROPIC_API_KEY` — required for the agent; when absent the sync no-ops.
-- Add both to `.env.example` with comments; note in README that vault sync is optional
-  and needs the Claude Code CLI + `claude-agent-sdk`.
-- `claude-agent-sdk` added to `requirements.txt`.
+- Add `SECOND_BRAIN_PATH` (and an optional, commented `ANTHROPIC_API_KEY`) to
+  `.env.example`; note in README that vault sync is optional and needs the Claude Code
+  CLI logged in + `claude-agent-sdk`.
 
 ### Error handling / graceful degradation
 The vault sync is **best-effort and fully isolated from the save**. Any missing
-precondition (no vault dir, no SDK, no auth, no URL) or any agent error is caught and
-logged; the item is always saved and the HTTP response is unaffected. Because it runs in
-a `BackgroundTask`, it never blocks the request.
+precondition (no vault dir, SDK not importable, no URL) or any agent error at run time
+(including auth failure when no logged-in CLI is present) is caught and logged; the item
+is always saved and the HTTP response is unaffected. Because it runs in a
+`BackgroundTask`, it never blocks the request.
 
 ## Scope decisions (flag for review)
 - **URL-bearing sources only.** YouTube/article/GitHub/PDF-by-URL are synced (all handled
@@ -129,9 +137,9 @@ dir. The SDK call is isolated so the rest is deterministically testable:
 - `note_exists_for_source` — temp vault with/without a note citing the URL; nested
   `projects/` notes; malformed frontmatter tolerated.
 - `build_ingest_prompt` — contains the URL and the autonomous/skip instructions.
-- `sync_source_to_vault` — with `_run_ingest_agent` mocked: skips when no vault / no
-  auth / no URL / note already exists; calls the agent exactly once otherwise; swallows
-  agent exceptions and returns `ERROR` without raising.
+- `sync_source_to_vault` — with `_run_ingest_agent` mocked: skips when no vault / SDK
+  not importable / no URL / note already exists; calls the agent exactly once otherwise;
+  swallows agent exceptions (incl. auth failure) and returns `ERROR` without raising.
 - Manual smoke test (from ticket "How to verify"): add a real YouTube URL, confirm a
   transcript-based `knowledge/` note appears with citation, `index.md`/`log.md` updated,
   and re-adding it creates no duplicate. Then run the `lint` skill: no new orphan/
