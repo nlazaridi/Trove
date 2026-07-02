@@ -21,6 +21,7 @@ except ImportError:
 import database
 import metadata_fetcher
 import ai_helper
+import vault_sync
 
 app = FastAPI(title="Trove")
 
@@ -90,6 +91,16 @@ async def _embed_and_store(item_id: int, title: str, summary: str, notes: str):
     emb = await ai_helper.embed_text(text)
     if emb:
         database.update_item_embedding(item_id, emb)
+
+
+async def _sync_to_vault(item: dict):
+    """Best-effort: mirror a newly-added source into the second-brain vault."""
+    try:
+        result = await vault_sync.sync_source_to_vault(item)
+        print(f"[vault_sync] {result.status.value}"
+              + (f": {result.detail}" if result.detail else ""))
+    except Exception as e:  # never let a background failure surface
+        print(f"[vault_sync] unexpected error: {e}")
 
 
 # ── Routes ───────────────────────────────────────────────────────────────────
@@ -197,6 +208,7 @@ async def create_item(item: ItemCreate, background_tasks: BackgroundTasks):
     background_tasks.add_task(
         _embed_and_store, v["id"], item.title, item.summary, item.notes
     )
+    background_tasks.add_task(_sync_to_vault, v)
     return v
 
 

@@ -65,6 +65,22 @@ python install_shortcut.py
 
 ---
 
+## Second-brain vault sync (optional)
+
+When you add a source, Trove can also write it into your second-brain vault as a
+compiled knowledge note (YouTube videos are grounded in the transcript). This runs in
+the background and never blocks or breaks saving.
+
+It activates automatically when:
+- the vault exists (`SECOND_BRAIN_PATH`, else `~/Desktop/AdviceRobo/second-brain`),
+- `claude-agent-sdk` is installed (in `requirements.txt`), and
+- the Claude Code CLI is installed and logged in (no API key needed for personal use).
+
+If any of these is missing, Trove logs a skip and saves the item as usual. The vault
+write itself is performed by the `ingest` skill; Trove does not commit the vault.
+
+---
+
 ## Tech stack
 
 | Layer | Technology |
