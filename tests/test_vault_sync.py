@@ -76,3 +76,66 @@ def test_build_ingest_prompt_contains_url_and_instructions():
     assert "already cites" in lower or "already exists" in lower
     assert "transcript" in lower
     assert "commit" in lower  # instructs NOT to commit
+
+
+import pytest
+
+
+@pytest.fixture
+def ready_vault(tmp_path, monkeypatch):
+    (tmp_path / "knowledge").mkdir()
+    monkeypatch.setenv("SECOND_BRAIN_PATH", str(tmp_path))
+    monkeypatch.setattr(vault_sync, "_sdk_available", lambda: True)
+    return tmp_path
+
+
+async def test_sync_skips_when_no_vault(monkeypatch):
+    monkeypatch.setenv("SECOND_BRAIN_PATH", "/nonexistent/vault/path")
+    result = await vault_sync.sync_source_to_vault({"url": "https://youtu.be/abc123XYZ00"})
+    assert result.status == vault_sync.SyncStatus.SKIPPED_NO_VAULT
+
+
+async def test_sync_skips_when_no_sdk(ready_vault, monkeypatch):
+    monkeypatch.setattr(vault_sync, "_sdk_available", lambda: False)
+    result = await vault_sync.sync_source_to_vault({"url": "https://youtu.be/abc123XYZ00"})
+    assert result.status == vault_sync.SyncStatus.SKIPPED_NO_SDK
+
+
+async def test_sync_skips_when_no_url(ready_vault):
+    result = await vault_sync.sync_source_to_vault({"url": "", "title": "x"})
+    assert result.status == vault_sync.SyncStatus.SKIPPED_NO_URL
+
+
+async def test_sync_skips_when_note_exists(ready_vault, monkeypatch):
+    monkeypatch.setattr(vault_sync, "note_exists_for_source", lambda url, vault: True)
+    calls = []
+    async def fake_agent(prompt, vault):
+        calls.append(prompt)
+    monkeypatch.setattr(vault_sync, "_run_ingest_agent", fake_agent)
+    result = await vault_sync.sync_source_to_vault({"url": "https://youtu.be/abc123XYZ00"})
+    assert result.status == vault_sync.SyncStatus.SKIPPED_EXISTS
+    assert calls == []  # agent not invoked
+
+
+async def test_sync_runs_agent_and_returns_wrote(ready_vault, monkeypatch):
+    monkeypatch.setattr(vault_sync, "note_exists_for_source", lambda url, vault: False)
+    calls = []
+    async def fake_agent(prompt, vault):
+        calls.append((prompt, vault))
+    monkeypatch.setattr(vault_sync, "_run_ingest_agent", fake_agent)
+    result = await vault_sync.sync_source_to_vault(
+        {"url": "https://youtu.be/abc123XYZ00", "title": "T", "item_type": "video"}
+    )
+    assert result.status == vault_sync.SyncStatus.WROTE
+    assert len(calls) == 1
+    assert "https://youtu.be/abc123XYZ00" in calls[0][0]
+
+
+async def test_sync_catches_agent_error(ready_vault, monkeypatch):
+    monkeypatch.setattr(vault_sync, "note_exists_for_source", lambda url, vault: False)
+    async def boom(prompt, vault):
+        raise RuntimeError("agent failed")
+    monkeypatch.setattr(vault_sync, "_run_ingest_agent", boom)
+    result = await vault_sync.sync_source_to_vault({"url": "https://youtu.be/abc123XYZ00"})
+    assert result.status == vault_sync.SyncStatus.ERROR
+    assert "agent failed" in result.detail

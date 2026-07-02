@@ -10,3 +10,4 @@ pypdf
 python-dotenv
 pytest
 pytest-asyncio
+claude-agent-sdk

@@ -84,3 +84,48 @@ def build_ingest_prompt(item: dict) -> str:
         "- If a knowledge note already cites this URL in its `sources:`, do nothing and stop.\n"
         "- Do NOT run any git commands; do not commit. Only write the vault files.\n"
     )
+
+
+def _sdk_available() -> bool:
+    try:
+        import claude_agent_sdk  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+async def _run_ingest_agent(prompt: str, vault: Path) -> None:
+    """Run the Claude Agent SDK against the vault with only the `ingest` skill enabled."""
+    from claude_agent_sdk import query, ClaudeAgentOptions
+
+    options = ClaudeAgentOptions(
+        cwd=str(vault),
+        setting_sources=["user", "project"],
+        skills=["ingest"],
+        allowed_tools=["Read", "Write", "Edit", "Bash", "Skill", "Glob", "Grep"],
+        permission_mode="bypassPermissions",
+        system_prompt={"type": "preset", "preset": "claude_code"},
+        max_turns=40,
+    )
+    async for _ in query(prompt=prompt, options=options):
+        pass
+
+
+async def sync_source_to_vault(item: dict) -> SyncResult:
+    """Best-effort: write this Trove source into the vault via the ingest skill. Never raises."""
+    vault = resolve_vault_path()
+    if vault is None:
+        return SyncResult(SyncStatus.SKIPPED_NO_VAULT)
+    if not _sdk_available():
+        return SyncResult(SyncStatus.SKIPPED_NO_SDK)
+    url = (item.get("url") or "").strip()
+    if not url:
+        return SyncResult(SyncStatus.SKIPPED_NO_URL)
+    try:
+        if note_exists_for_source(url, vault):
+            return SyncResult(SyncStatus.SKIPPED_EXISTS, url)
+        prompt = build_ingest_prompt(item)
+        await _run_ingest_agent(prompt, vault)
+        return SyncResult(SyncStatus.WROTE, url)
+    except Exception as e:  # best-effort: log via caller, never break the save
+        return SyncResult(SyncStatus.ERROR, str(e))
