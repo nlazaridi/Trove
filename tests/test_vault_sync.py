@@ -1,6 +1,8 @@
 import importlib
 from pathlib import Path
 
+import pytest
+
 import vault_sync
 
 
@@ -76,9 +78,6 @@ def test_build_ingest_prompt_contains_url_and_instructions():
     assert "already cites" in lower or "already exists" in lower
     assert "transcript" in lower
     assert "commit" in lower  # instructs NOT to commit
-
-
-import pytest
 
 
 @pytest.fixture
