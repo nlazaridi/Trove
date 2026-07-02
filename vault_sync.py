@@ -34,3 +34,28 @@ def resolve_vault_path() -> Path | None:
     raw = os.environ.get("SECOND_BRAIN_PATH", "").strip()
     path = Path(raw).expanduser() if raw else DEFAULT_VAULT
     return path if path.is_dir() else None
+
+
+def _frontmatter_block(text: str) -> str:
+    """Return the YAML frontmatter body (between the leading '---' and the next '---')."""
+    if not text.startswith("---"):
+        return ""
+    end = text.find("\n---", 3)
+    return text[3:end] if end != -1 else ""
+
+
+def note_exists_for_source(url: str, vault: Path) -> bool:
+    """True if any knowledge note already cites `url` in its frontmatter."""
+    if not url:
+        return False
+    knowledge = vault / "knowledge"
+    if not knowledge.is_dir():
+        return False
+    for note in knowledge.rglob("*.md"):
+        try:
+            text = note.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if url in _frontmatter_block(text):
+            return True
+    return False
