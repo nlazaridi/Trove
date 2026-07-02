@@ -64,3 +64,15 @@ def test_note_exists_tolerates_malformed_frontmatter(tmp_path):
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text("no frontmatter here, just text", encoding="utf-8")
     assert vault_sync.note_exists_for_source("https://youtu.be/abc123XYZ00", tmp_path) is False
+
+
+def test_build_ingest_prompt_contains_url_and_instructions():
+    item = {"url": "https://youtu.be/abc123XYZ00", "title": "Great Video", "item_type": "video"}
+    prompt = vault_sync.build_ingest_prompt(item)
+    assert "https://youtu.be/abc123XYZ00" in prompt
+    assert "ingest" in prompt.lower()
+    lower = prompt.lower()
+    assert "do not ask" in lower or "without asking" in lower or "autonomous" in lower
+    assert "already cites" in lower or "already exists" in lower
+    assert "transcript" in lower
+    assert "commit" in lower  # instructs NOT to commit
