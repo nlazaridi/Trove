@@ -72,6 +72,7 @@ compiled knowledge note (YouTube videos are grounded in the transcript). This ru
 the background and never blocks or breaks saving.
 
 It activates automatically when:
+- Trove runs under **Python 3.10+** (required by `claude-agent-sdk`),
 - the vault exists (`SECOND_BRAIN_PATH`, else `~/Desktop/AdviceRobo/second-brain`),
 - `claude-agent-sdk` is installed (in `requirements.txt`), and
 - the Claude Code CLI is installed and logged in (no API key needed for personal use).
